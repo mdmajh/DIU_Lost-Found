@@ -1,0 +1,18 @@
+# Uploaded images
+uploads/items/*
+uploads/claims/*
+!uploads/items/.gitkeep
+!uploads/claims/.gitkeep
+
+# Configuration with passwords
+backend/config/db.php
+
+# IDE files
+.vscode/
+.idea/
+*.log
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db

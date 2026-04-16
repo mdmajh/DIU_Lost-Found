@@ -1,0 +1,351 @@
+<!-- frontend/dashboard.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - DIU Lost & Found</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <header class="header">
+        <nav class="navbar">
+            <a href="index.html" class="logo">
+                <i class="fas fa-search"></i> DIU Lost & Found
+            </a>
+            <div class="nav-links" id="navLinks">
+                <a href="index.html" class="nav-link">Home</a>
+                <a href="browse.html" class="nav-link">Browse Items</a>
+                <a href="report.html" class="nav-link">Report Item</a>
+                <a href="dashboard.html" class="nav-link">Dashboard</a>
+                <a href="login.html" class="btn btn-primary" id="loginBtn">Login</a>
+                <button id="logoutBtn" class="btn btn-primary" style="display: none;">Logout</button>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container">
+        <!-- Welcome Section -->
+        <div style="margin: 2rem 0 1rem 0;">
+            <div class="card" style="background: linear-gradient(135deg, var(--primary-dark), var(--primary-green)); color: white;">
+                <div style="display: flex; align-items: center; gap: 1rem;">
+                    <div style="background: rgba(255,255,255,0.2); width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+                        <i class="fas fa-user-circle" style="font-size: 2.5rem;"></i>
+                    </div>
+                    <div>
+                        <h1 style="margin-bottom: 0.25rem;">Hello, <span id="userName">User</span>! 👋</h1>
+                        <p style="opacity: 0.9; margin-bottom: 0;">Welcome back to your dashboard. Manage your items and claims here.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Stats -->
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 2rem;">
+            <div class="card" style="text-align: center;">
+                <i class="fas fa-box" style="font-size: 1.5rem; color: var(--primary-green);"></i>
+                <div style="font-size: 1.5rem; font-weight: 700;" id="myItemsCount">0</div>
+                <div style="color: var(--text-light);">My Items</div>
+            </div>
+            <div class="card" style="text-align: center;">
+                <i class="fas fa-hand-paper" style="font-size: 1.5rem; color: var(--primary-green);"></i>
+                <div style="font-size: 1.5rem; font-weight: 700;" id="myClaimsCount">0</div>
+                <div style="color: var(--text-light);">My Claims</div>
+            </div>
+            <div class="card" style="text-align: center;">
+                <i class="fas fa-check-circle" style="font-size: 1.5rem; color: var(--primary-green);"></i>
+                <div style="font-size: 1.5rem; font-weight: 700;" id="claimsOnItemsCount">0</div>
+                <div style="color: var(--text-light);">Claims on My Items</div>
+            </div>
+        </div>
+        
+        <div class="dashboard-tabs">
+            <button class="tab active" data-tab="my-items">My Items</button>
+            <button class="tab" data-tab="my-claims">My Claims</button>
+            <button class="tab" data-tab="claims-on-items">Claims on My Items</button>
+        </div>
+        
+        <div id="my-items" class="tab-content active">
+            <div id="myItemsList"></div>
+        </div>
+        
+        <div id="my-claims" class="tab-content" style="display: none;">
+            <div id="myClaimsList"></div>
+        </div>
+        
+        <div id="claims-on-items" class="tab-content" style="display: none;">
+            <div id="claimsOnItemsList"></div>
+        </div>
+    </main>
+
+    <div class="modal" id="otpModal">
+        <div class="modal-content">
+            <h2>Verify OTP</h2>
+            <p>Enter the 6-digit OTP provided by the claimant:</p>
+            
+            <div id="otp-input-container" style="display: flex; gap: 0.5rem; justify-content: center; margin: 1.5rem 0;"></div>
+            <p id="otp-timer" style="text-align: center; margin: 1rem 0;"></p>
+            
+            <input type="hidden" id="verifyClaimId">
+            
+            <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                <button class="btn btn-success" id="verify-otp-btn">Verify OTP</button>
+                <button class="btn btn-primary" onclick="closeOTPModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .otp-digit {
+            width: 50px;
+            height: 60px;
+            text-align: center;
+            font-size: 1.5rem;
+            font-weight: 600;
+            border: 2px solid var(--border-light);
+            border-radius: 8px;
+        }
+        .otp-digit:focus {
+            outline: none;
+            border-color: var(--primary-green);
+            box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.1);
+        }
+    </style>
+
+    <script src="js/api.js"></script>
+    <script src="js/main.js"></script>
+    <script src="js/otp.js"></script>
+    <script>
+        // Prevent bfcache
+        window.addEventListener('unload', function() {});
+        
+        let currentUser = null;
+        let isAuthChecked = false;
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (isAuthChecked) return;
+            isAuthChecked = true;
+            
+            try {
+                const response = await API.auth.check();
+                
+                if (!response.loggedIn) {
+                    window.location.replace('login.html');
+                    return;
+                }
+                currentUser = response.user;
+                
+                // Update navigation
+                const loginBtn = document.getElementById('loginBtn');
+                const logoutBtn = document.getElementById('logoutBtn');
+                if (loginBtn) loginBtn.style.display = 'none';
+                if (logoutBtn) logoutBtn.style.display = 'inline-block';
+                
+                // Set user name in greeting
+                document.getElementById('userName').textContent = currentUser.name || 'User';
+                
+            } catch (e) {
+                window.location.replace('login.html');
+                return;
+            }
+            
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+            });
+            
+            await loadMyItems();
+            await loadMyClaims();
+            await loadClaimsOnItems();
+            
+            document.getElementById('logoutBtn').addEventListener('click', async () => {
+                await API.auth.logout();
+                window.location.href = 'index.html';
+            });
+        });
+        
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+            
+            document.querySelector(`[data-tab="${tabId}"]`).classList.add('active');
+            document.getElementById(tabId).style.display = 'block';
+        }
+        
+        async function loadMyItems() {
+            try {
+                const response = await API.items.getMyItems();
+                const container = document.getElementById('myItemsList');
+                
+                if (response.success && response.data.length > 0) {
+                    document.getElementById('myItemsCount').textContent = response.data.length;
+                    container.innerHTML = '<div class="grid"></div>';
+                    const grid = container.querySelector('.grid');
+                    
+                    response.data.forEach(item => {
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.innerHTML = `
+                            <div style="display: flex; justify-content: space-between; align-items: start;">
+                                <h3>${item.title}</h3>
+                                <span class="badge badge-${getStatusBadge(item.status)}">${item.status}</span>
+                            </div>
+                            <p>${item.description}</p>
+                            <div class="item-meta">
+                                <span><i class="fas fa-folder"></i> ${item.category_name}</span>
+                                <span><i class="fas fa-map-marker-alt"></i> ${item.location}</span>
+                            </div>
+                            <p style="margin-top: 0.5rem;"><strong>Claims:</strong> ${item.claim_count || 0}</p>
+                            ${item.admin_notes ? `<p style="color: var(--text-light);"><strong>Admin Notes:</strong> ${item.admin_notes}</p>` : ''}
+                        `;
+                        grid.appendChild(card);
+                    });
+                } else {
+                    document.getElementById('myItemsCount').textContent = 0;
+                    container.innerHTML = '<p class="card">No items reported yet. <a href="report.html" style="color: var(--primary-green);">Report an item</a></p>';
+                }
+            } catch (e) {
+                console.error('Failed to load items:', e);
+            }
+        }
+        
+        async function loadMyClaims() {
+            try {
+                const response = await API.claims.getMyClaims();
+                const container = document.getElementById('myClaimsList');
+                
+                if (response.success && response.data.length > 0) {
+                    document.getElementById('myClaimsCount').textContent = response.data.length;
+                    container.innerHTML = '';
+                    
+                    response.data.forEach(claim => {
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.style.marginBottom = '1rem';
+                        
+                        let otpSection = '';
+                        if (claim.status === 'approved' && claim.otp_code && !claim.verified_at) {
+                            const expiresAt = new Date(claim.expires_at);
+                            const timeRemaining = Math.max(0, expiresAt - new Date());
+                            const hours = Math.floor(timeRemaining / (1000 * 60 * 60));
+                            const minutes = Math.floor((timeRemaining % (1000 * 60 * 60)) / (1000 * 60));
+                            
+                            otpSection = `
+                                <div class="otp-display" style="margin-top: 1rem;">
+                                    <h4>✅ Claim Approved!</h4>
+                                    <div class="otp-code">${claim.otp_code}</div>
+                                    <p>⏰ Expires in: ${hours}h ${minutes}m</p>
+                                    <p style="margin-top: 1rem;">
+                                        <strong>📞 Founder Contact:</strong> ${claim.item_owner_phone}<br>
+                                        <strong>📧 Email:</strong> ${claim.item_owner_email}<br>
+                                        <strong>👤 Name:</strong> ${claim.item_owner_name}
+                                    </p>
+                                    <p style="margin-top: 1rem; font-size: 0.875rem;">
+                                        ⚠️ Share this OTP with the founder when you meet
+                                    </p>
+                                </div>
+                            `;
+                        }
+                        
+                        card.innerHTML = `
+                            <div style="display: flex; justify-content: space-between; align-items: start;">
+                                <h3>${claim.item_title}</h3>
+                                <span class="badge badge-${getStatusBadge(claim.status)}">${claim.status}</span>
+                            </div>
+                            <p><strong>Claim Description:</strong> ${claim.description}</p>
+                            <p><strong>Contact:</strong> ${claim.contact_info}</p>
+                            <p><strong>Submitted:</strong> ${formatDate(claim.created_at)}</p>
+                            ${claim.admin_notes ? `<p><strong>Admin Notes:</strong> ${claim.admin_notes}</p>` : ''}
+                            ${otpSection}
+                        `;
+                        container.appendChild(card);
+                    });
+                } else {
+                    document.getElementById('myClaimsCount').textContent = 0;
+                    container.innerHTML = '<p class="card">No claims made yet. <a href="browse.html" style="color: var(--primary-green);">Browse items to claim</a></p>';
+                }
+            } catch (e) {
+                console.error('Failed to load claims:', e);
+            }
+        }
+        
+        async function loadClaimsOnItems() {
+            try {
+                const response = await API.claims.getClaimsOnMyItems();
+                const container = document.getElementById('claimsOnItemsList');
+                
+                if (response.success && response.data.length > 0) {
+                    document.getElementById('claimsOnItemsCount').textContent = response.data.length;
+                    container.innerHTML = '';
+                    
+                    response.data.forEach(claim => {
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.style.marginBottom = '1rem';
+                        
+                        let otpVerification = '';
+                        if (claim.status === 'approved' && !claim.verified_at) {
+                            otpVerification = `
+                                <div style="margin-top: 1rem; padding: 1rem; background: var(--light-blue); border-radius: 8px;">
+                                    <h4>🔍 Verify Claim</h4>
+                                    <p>Meet with the claimant and get the OTP code.</p>
+                                    <p><strong>Claimant:</strong> ${claim.claimant_name}<br>
+                                       <strong>Contact:</strong> ${claim.claimant_phone}</p>
+                                    <button class="btn btn-success" onclick="openOTPModal(${claim.id}, '${claim.expires_at}')">
+                                        Enter OTP to Verify
+                                    </button>
+                                </div>
+                            `;
+                        } else if (claim.verified_at) {
+                            otpVerification = '<p style="color: var(--primary-green); margin-top: 1rem;">✅ Item Recovered!</p>';
+                        }
+                        
+                        card.innerHTML = `
+                            <div style="display: flex; justify-content: space-between;">
+                                <h3>${claim.item_title}</h3>
+                                <span class="badge badge-${getStatusBadge(claim.status)}">${claim.status}</span>
+                            </div>
+                            <p><strong>Claimant:</strong> ${claim.claimant_name} (${claim.claimant_email})</p>
+                            <p><strong>Claim Description:</strong> ${claim.description}</p>
+                            ${claim.proof_image ? `<p><a href="../uploads/claims/${claim.proof_image}" target="_blank">View Proof Image</a></p>` : ''}
+                            <p><strong>Submitted:</strong> ${formatDate(claim.created_at)}</p>
+                            ${otpVerification}
+                        `;
+                        container.appendChild(card);
+                    });
+                } else {
+                    document.getElementById('claimsOnItemsCount').textContent = 0;
+                    container.innerHTML = '<p class="card">No claims on your items yet.</p>';
+                }
+            } catch (e) {
+                console.error('Failed to load claims on items:', e);
+            }
+        }
+        
+        function getStatusBadge(status) {
+            const badges = {
+                'pending': 'warning',
+                'approved': 'success',
+                'rejected': 'danger',
+                'completed': 'success',
+                'closed': 'secondary'
+            };
+            return badges[status] || 'secondary';
+        }
+        
+        function openOTPModal(claimId, expiresAt) {
+            document.getElementById('verifyClaimId').value = claimId;
+            document.getElementById('otpModal').classList.add('active');
+            setupOTPVerification(claimId, expiresAt);
+        }
+        
+        function closeOTPModal() {
+            document.getElementById('otpModal').classList.remove('active');
+        }
+    </script>
+</body>
+</html>

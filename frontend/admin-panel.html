@@ -1,0 +1,458 @@
+<!-- frontend/admin-panel.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - DIU Lost & Found</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .detail-image {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 8px;
+            margin: 1rem 0;
+            border: 1px solid var(--border-light);
+            display: block;
+        }
+        .image-container {
+            background: var(--light-gray);
+            padding: 1rem;
+            border-radius: 8px;
+            margin: 1rem 0;
+            text-align: center;
+        }
+        .image-placeholder {
+            background: var(--light-blue);
+            padding: 2rem;
+            border-radius: 8px;
+            text-align: center;
+            color: var(--text-light);
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <nav class="navbar">
+            <a href="index.html" class="logo">
+                <i class="fas fa-shield-alt"></i> Admin Panel
+            </a>
+            <div class="nav-links">
+                <span style="color: var(--text-light);">Welcome, Admin</span>
+                <button id="logoutBtn" class="btn btn-primary">Logout</button>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1 style="margin: 2rem 0;">Admin Dashboard</h1>
+        
+        <div class="stats-container" style="margin: 0 0 2rem 0;">
+            <div class="stat-card">
+                <div class="stat-number" id="pendingItems">0</div>
+                <div>Pending Items</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="pendingClaims">0</div>
+                <div>Pending Claims</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalUsers">0</div>
+                <div>Total Users</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="recoveryRate">0%</div>
+                <div>Recovery Rate</div>
+            </div>
+        </div>
+        
+        <div class="dashboard-tabs">
+            <button class="tab active" data-tab="pending-items">Pending Items</button>
+            <button class="tab" data-tab="pending-claims">Pending Claims</button>
+            <button class="tab" data-tab="all-items">All Items</button>
+        </div>
+        
+        <div id="pending-items" class="tab-content active">
+            <div id="pendingItemsList">Loading...</div>
+        </div>
+        
+        <div id="pending-claims" class="tab-content" style="display: none;">
+            <div id="pendingClaimsList">Loading...</div>
+        </div>
+        
+        <div id="all-items" class="tab-content" style="display: none;">
+            <div id="allItemsList">Loading...</div>
+        </div>
+    </main>
+
+    <div class="modal" id="detailModal">
+        <div class="modal-content" style="max-width: 700px; max-height: 80vh; overflow-y: auto;">
+            <h2 id="detailModalTitle">Details</h2>
+            <div id="detailModalContent"></div>
+            <div style="margin-top: 1.5rem; display: flex; gap: 1rem; justify-content: flex-end;">
+                <button class="btn btn-success" id="detailApproveBtn">Approve</button>
+                <button class="btn btn-danger" id="detailRejectBtn">Reject</button>
+                <button class="btn btn-primary" onclick="closeDetailModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="approvalModal">
+        <div class="modal-content">
+            <h2 id="modalTitle">Approve Item</h2>
+            <form id="approvalForm">
+                <input type="hidden" id="approvalId">
+                <input type="hidden" id="approvalType">
+                
+                <div class="form-group">
+                    <label>Admin Notes (Optional)</label>
+                    <textarea class="form-control" id="adminNotes" rows="3"></textarea>
+                </div>
+                
+                <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                    <button type="button" class="btn btn-success" onclick="submitApproval('approve')">Approve</button>
+                    <button type="button" class="btn btn-danger" onclick="submitApproval('reject')">Reject</button>
+                    <button type="button" class="btn btn-primary" onclick="closeApprovalModal()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/main.js"></script>
+    <script>
+        // Prevent bfcache
+        window.addEventListener('unload', function() {});
+        
+        let pendingItemsData = [];
+        let pendingClaimsData = [];
+        let isAuthChecked = false;
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (isAuthChecked) return;
+            isAuthChecked = true;
+            
+            try {
+                const response = await API.auth.check();
+                
+                if (!response.loggedIn || response.user.role !== 'admin') {
+                    window.location.replace('login.html');
+                    return;
+                }
+            } catch (e) {
+                window.location.replace('login.html');
+                return;
+            }
+            
+            await loadStats();
+            await loadPendingItems();
+            await loadPendingClaims();
+            await loadAllItems();
+            
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+            });
+            
+            document.getElementById('logoutBtn').addEventListener('click', async () => {
+                await API.auth.logout();
+                window.location.href = 'index.html';
+            });
+        });
+        
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+            document.querySelector(`[data-tab="${tabId}"]`).classList.add('active');
+            document.getElementById(tabId).style.display = 'block';
+        }
+        
+        async function loadStats() {
+            try {
+                const response = await API.admin.getStats();
+                if (response.success) {
+                    document.getElementById('pendingItems').textContent = response.data.pending_items || 0;
+                    document.getElementById('pendingClaims').textContent = response.data.pending_claims || 0;
+                    document.getElementById('totalUsers').textContent = response.data.total_students || 0;
+                    
+                    const total = response.data.total_items || 1;
+                    const recovered = response.data.completed_claims || 0;
+                    const rate = Math.round((recovered / total) * 100);
+                    document.getElementById('recoveryRate').textContent = rate + '%';
+                }
+            } catch (e) {}
+        }
+        
+        async function loadPendingItems() {
+            const container = document.getElementById('pendingItemsList');
+            try {
+                const response = await API.admin.getPendingItems();
+                pendingItemsData = response.data || [];
+                
+                if (response.success && response.data.length > 0) {
+                    let html = `<table class="admin-table">
+                        <thead><tr><th>ID</th><th>Type</th><th>Title</th><th>Category</th><th>Reported By</th><th>Date</th><th>Actions</th></tr></thead><tbody>`;
+                    
+                    response.data.forEach(item => {
+                        html += `<tr>
+                            <td>${item.id}</td>
+                            <td><span class="badge badge-${item.type === 'lost' ? 'danger' : 'success'}">${item.type}</span></td>
+                            <td>${item.title}</td>
+                            <td>${item.category_name}</td>
+                            <td>${item.user_name}<br><small>${item.user_email}</small></td>
+                            <td>${formatDate(item.date)}</td>
+                            <td>
+                                <button class="btn btn-primary" onclick="viewItemDetail(${item.id})" style="margin-right: 0.5rem;">
+                                    <i class="fas fa-eye"></i> View
+                                </button>
+                                <button class="btn btn-success" onclick="openApprovalModal('item', ${item.id}, '${item.title.replace(/'/g, "\\'")}')">
+                                    Review
+                                </button>
+                            </td>
+                        </tr>`;
+                    });
+                    
+                    html += '</tbody></table>';
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = '<p class="card">No pending items.</p>';
+                }
+            } catch (e) {
+                container.innerHTML = '<p class="card">Error loading items.</p>';
+            }
+        }
+        
+        async function loadPendingClaims() {
+            const container = document.getElementById('pendingClaimsList');
+            try {
+                const response = await API.admin.getPendingClaims();
+                pendingClaimsData = response.data || [];
+                
+                if (response.success && response.data.length > 0) {
+                    let html = `<table class="admin-table">
+                        <thead><tr><th>ID</th><th>Item</th><th>Claimant</th><th>Owner</th><th>Date</th><th>Actions</th></tr></thead><tbody>`;
+                    
+                    response.data.forEach(claim => {
+                        html += `<tr>
+                            <td>${claim.id}</td>
+                            <td>${claim.item_title}</td>
+                            <td>${claim.claimant_name}</td>
+                            <td>${claim.owner_name}</td>
+                            <td>${formatDate(claim.created_at)}</td>
+                            <td>
+                                <button class="btn btn-primary" onclick="viewClaimDetail(${claim.id})" style="margin-right: 0.5rem;">
+                                    <i class="fas fa-eye"></i> View
+                                </button>
+                                <button class="btn btn-success" onclick="openApprovalModal('claim', ${claim.id}, '${claim.item_title.replace(/'/g, "\\'")}')">
+                                    Review
+                                </button>
+                            </td>
+                        </tr>`;
+                    });
+                    
+                    html += '</tbody></table>';
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = '<p class="card">No pending claims.</p>';
+                }
+            } catch (e) {
+                container.innerHTML = '<p class="card">Error loading claims.</p>';
+            }
+        }
+        
+        async function loadAllItems() {
+            const container = document.getElementById('allItemsList');
+            try {
+                const response = await API.items.getAll({ limit: 100 });
+                
+                if (response.success && response.data.length > 0) {
+                    let html = `<table class="admin-table">
+                        <thead><tr><th>ID</th><th>Status</th><th>Title</th><th>Type</th><th>Reported By</th><th>Date</th></tr></thead><tbody>`;
+                    
+                    response.data.forEach(item => {
+                        html += `<tr>
+                            <td>${item.id}</td>
+                            <td><span class="badge badge-${getStatusBadge(item.status)}">${item.status}</span></td>
+                            <td>${item.title}</td>
+                            <td>${item.type}</td>
+                            <td>${item.user_name}</td>
+                            <td>${formatDate(item.date)}</td>
+                        </tr>`;
+                    });
+                    
+                    html += '</tbody></table>';
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = '<p class="card">No items found.</p>';
+                }
+            } catch (e) {
+                container.innerHTML = '<p class="card">Error loading items.</p>';
+            }
+        }
+        
+        function viewItemDetail(itemId) {
+            const item = pendingItemsData.find(i => i.id === itemId);
+            if (!item) return;
+            
+            document.getElementById('detailModalTitle').textContent = `Item Details: ${item.title}`;
+            
+            let imageHtml = '';
+            if (item.image) {
+                imageHtml = `
+                    <div class="image-container">
+                        <p><strong><i class="fas fa-image"></i> Item Image:</strong></p>
+                        <img src="/DIU-Lost-Find/uploads/items/${item.image}" alt="${item.title}" class="detail-image" 
+                             onerror="this.src='/DIU-Lost-Find/frontend/images/placeholder.png'; this.onerror=null;">
+                    </div>
+                `;
+            } else {
+                imageHtml = `
+                    <div class="image-placeholder">
+                        <i class="fas fa-image" style="font-size: 3rem; color: var(--text-light); margin-bottom: 0.5rem;"></i>
+                        <p>No image uploaded for this item</p>
+                    </div>
+                `;
+            }
+            
+            document.getElementById('detailModalContent').innerHTML = `
+                <div style="margin-bottom: 1rem;">
+                    <span class="badge badge-${item.type === 'lost' ? 'danger' : 'success'}">${item.type.toUpperCase()}</span>
+                    <span class="badge badge-warning" style="margin-left: 0.5rem;">${item.status}</span>
+                </div>
+                <p><strong><i class="fas fa-align-left"></i> Description:</strong></p>
+                <p style="background: var(--light-gray); padding: 1rem; border-radius: 8px; margin: 0.5rem 0 1rem 0;">${item.description}</p>
+                ${imageHtml}
+                <p><strong><i class="fas fa-tag"></i> Category:</strong> ${item.category_name}</p>
+                <p><strong><i class="fas fa-map-marker-alt"></i> Location:</strong> ${item.location}</p>
+                <p><strong><i class="fas fa-calendar"></i> Date:</strong> ${formatDate(item.date)}</p>
+                <p><strong><i class="fas fa-user"></i> Reported by:</strong> ${item.user_name} (${item.user_email})</p>
+            `;
+            
+            document.getElementById('detailApproveBtn').onclick = () => {
+                closeDetailModal();
+                openApprovalModal('item', item.id, item.title);
+            };
+            document.getElementById('detailRejectBtn').onclick = () => {
+                closeDetailModal();
+                openApprovalModal('item', item.id, item.title);
+            };
+            
+            document.getElementById('detailModal').classList.add('active');
+        }
+        
+        function viewClaimDetail(claimId) {
+            const claim = pendingClaimsData.find(c => c.id === claimId);
+            if (!claim) return;
+            
+            document.getElementById('detailModalTitle').textContent = `Claim Details: ${claim.item_title}`;
+            
+            let proofImageHtml = '';
+            if (claim.proof_image) {
+                proofImageHtml = `
+                    <div class="image-container">
+                        <p><strong><i class="fas fa-image"></i> Proof Image:</strong></p>
+                        <img src="/DIU-Lost-Find/uploads/claims/${claim.proof_image}" alt="Proof Image" class="detail-image"
+                             onerror="this.src='/DIU-Lost-Find/frontend/images/placeholder.png'; this.onerror=null;">
+                    </div>
+                `;
+            } else {
+                proofImageHtml = `
+                    <div class="image-placeholder">
+                        <i class="fas fa-image" style="font-size: 3rem; color: var(--text-light); margin-bottom: 0.5rem;"></i>
+                        <p>No proof image uploaded for this claim</p>
+                    </div>
+                `;
+            }
+            
+            document.getElementById('detailModalContent').innerHTML = `
+                <div style="margin-bottom: 1rem;">
+                    <span class="badge badge-warning">${claim.claim_status || 'pending'}</span>
+                </div>
+                <p><strong><i class="fas fa-box"></i> Item:</strong> ${claim.item_title} (${claim.item_type})</p>
+                <p><strong><i class="fas fa-map-marker-alt"></i> Item Location:</strong> ${claim.item_location}</p>
+                <p><strong><i class="fas fa-calendar"></i> Item Date:</strong> ${formatDate(claim.item_date)}</p>
+                <hr style="margin: 1rem 0;">
+                <p><strong><i class="fas fa-user"></i> Claimant:</strong> ${claim.claimant_name} (${claim.claimant_email})</p>
+                <p><strong><i class="fas fa-phone"></i> Claimant Contact:</strong> ${claim.contact_info}</p>
+                <p><strong><i class="fas fa-align-left"></i> Claim Description:</strong></p>
+                <p style="background: var(--light-gray); padding: 1rem; border-radius: 8px; margin: 0.5rem 0;">${claim.claim_description || claim.description}</p>
+                ${proofImageHtml}
+                <hr style="margin: 1rem 0;">
+                <p><strong><i class="fas fa-user-check"></i> Item Owner:</strong> ${claim.owner_name} (${claim.owner_email})</p>
+                <p><strong><i class="fas fa-phone"></i> Owner Contact:</strong> ${claim.owner_phone}</p>
+            `;
+            
+            document.getElementById('detailApproveBtn').onclick = () => {
+                closeDetailModal();
+                openApprovalModal('claim', claim.claim_id || claim.id, claim.item_title);
+            };
+            document.getElementById('detailRejectBtn').onclick = () => {
+                closeDetailModal();
+                openApprovalModal('claim', claim.claim_id || claim.id, claim.item_title);
+            };
+            
+            document.getElementById('detailModal').classList.add('active');
+        }
+        
+        function closeDetailModal() {
+            document.getElementById('detailModal').classList.remove('active');
+        }
+        
+        function openApprovalModal(type, id, title) {
+            document.getElementById('modalTitle').textContent = `Review ${type === 'item' ? 'Item' : 'Claim'}: ${title}`;
+            document.getElementById('approvalId').value = id;
+            document.getElementById('approvalType').value = type;
+            document.getElementById('approvalModal').classList.add('active');
+        }
+        
+        function closeApprovalModal() {
+            document.getElementById('approvalModal').classList.remove('active');
+            document.getElementById('approvalForm').reset();
+        }
+        
+        async function submitApproval(action) {
+            const id = document.getElementById('approvalId').value;
+            const type = document.getElementById('approvalType').value;
+            const notes = document.getElementById('adminNotes').value;
+            
+            try {
+                let response;
+                if (type === 'item') {
+                    response = action === 'approve' 
+                        ? await API.admin.approveItem(id, notes)
+                        : await API.admin.rejectItem(id, notes);
+                } else {
+                    response = action === 'approve'
+                        ? await API.admin.approveClaim(id, notes)
+                        : await API.admin.rejectClaim(id, notes);
+                }
+                
+                if (response.success) {
+                    Toast.success(response.message);
+                    closeApprovalModal();
+                    location.reload();
+                } else {
+                    Toast.error(response.message);
+                }
+            } catch (error) {
+                Toast.error('Failed to process request');
+            }
+        }
+        
+        function getStatusBadge(status) {
+            const badges = {
+                'pending': 'warning',
+                'approved': 'success',
+                'rejected': 'danger',
+                'completed': 'success',
+                'closed': 'secondary'
+            };
+            return badges[status] || 'secondary';
+        }
+    </script>
+</body>
+</html>

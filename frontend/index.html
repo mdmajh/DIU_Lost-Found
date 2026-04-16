@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DIU Lost & Found</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .item-image {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+        .image-placeholder {
+            height: 200px;
+            background: var(--light-blue);
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .detail-image {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 8px;
+            margin: 1rem 0;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <nav class="navbar">
+            <a href="index.html" class="logo">
+                <i class="fas fa-search"></i> DIU Lost & Found
+            </a>
+            <div class="nav-links" id="navLinks">
+                <a href="index.html" class="nav-link">Home</a>
+                <a href="browse.html" class="nav-link">Browse Items</a>
+                <a href="report.html" class="nav-link">Report Item</a>
+                <a href="dashboard.html" class="nav-link">Dashboard</a>
+                <a href="login.html" class="btn btn-primary" id="loginBtn">Login</a>
+                <button id="logoutBtn" class="btn btn-primary" style="display: none;">Logout</button>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        <section class="hero">
+            <h1>Lost Something?</h1>
+            <p style="font-size: 1.25rem; margin-bottom: 2rem;">DIU Lost & Found helps you find what you've lost or report items you've found.</p>
+            <div style="display: flex; gap: 1rem; justify-content: center;">
+                <a href="report.html?type=lost" class="btn btn-primary">
+                    <i class="fas fa-search"></i> Report Lost Item
+                </a>
+                <a href="report.html?type=found" class="btn btn-success">
+                    <i class="fas fa-hand-holding-heart"></i> Report Found Item
+                </a>
+            </div>
+        </section>
+
+        <div class="container">
+            <div class="stats-container">
+                <div class="stat-card">
+                    <div class="stat-number" id="totalItems">0</div>
+                    <div>Total Items</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="lostItems">0</div>
+                    <div>Lost Items</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="foundItems">0</div>
+                    <div>Found Items</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="recoveredItems">0</div>
+                    <div>Recovered</div>
+                </div>
+            </div>
+
+            <section style="margin: 4rem 0;">
+                <h2 style="margin-bottom: 2rem;">Recent Items</h2>
+                <div class="grid" id="recentItems">
+                    <div class="card skeleton" style="height: 300px;"></div>
+                    <div class="card skeleton" style="height: 300px;"></div>
+                    <div class="card skeleton" style="height: 300px;"></div>
+                </div>
+            </section>
+
+            <section style="margin: 4rem 0;">
+                <h2 style="margin-bottom: 2rem;">How It Works</h2>
+                <div class="grid">
+                    <div class="card">
+                        <i class="fas fa-clipboard-list" style="font-size: 2rem; color: var(--primary-green); margin-bottom: 1rem;"></i>
+                        <h3>1. Report Item</h3>
+                        <p>Report lost or found items with detailed description and location.</p>
+                    </div>
+                    <div class="card">
+                        <i class="fas fa-check-circle" style="font-size: 2rem; color: var(--primary-green); margin-bottom: 1rem;"></i>
+                        <h3>2. Admin Approval</h3>
+                        <p>Admin reviews and approves items to ensure authenticity.</p>
+                    </div>
+                    <div class="card">
+                        <i class="fas fa-handshake" style="font-size: 2rem; color: var(--primary-green); margin-bottom: 1rem;"></i>
+                        <h3>3. Claim & Verify</h3>
+                        <p>Claim items and verify ownership through secure OTP system.</p>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Item Details Modal -->
+    <div class="modal" id="itemDetailModal">
+        <div class="modal-content" style="max-width: 600px; max-height: 80vh; overflow-y: auto;">
+            <h2 id="modalItemTitle">Item Details</h2>
+            <div id="modalItemContent"></div>
+            <div style="margin-top: 1.5rem; display: flex; gap: 1rem; justify-content: flex-end;">
+                <button class="btn btn-success" id="modalClaimBtn">Claim This Item</button>
+                <button class="btn btn-primary" onclick="closeItemDetailModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Claim Modal -->
+    <div class="modal" id="claimModal">
+        <div class="modal-content">
+            <h2>Claim This Item</h2>
+            <form id="claimForm" enctype="multipart/form-data">
+                <input type="hidden" id="claimItemId">
+                
+                <div class="form-group">
+                    <label>Why do you believe this item is yours?</label>
+                    <textarea class="form-control" id="claimDescription" rows="4" required></textarea>
+                </div>
+                
+                <div class="form-group">
+                    <label>Upload Proof (Optional)</label>
+                    <input type="file" class="form-control" id="proofImage" accept="image/*">
+                </div>
+                
+                <div class="form-group">
+                    <label>Contact Information</label>
+                    <input type="text" class="form-control" id="contactInfo" placeholder="Phone number or email" required>
+                </div>
+                
+                <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                    <button type="submit" class="btn btn-success">Submit Claim</button>
+                    <button type="button" class="btn btn-primary" onclick="closeClaimModal()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/main.js"></script>
+    <script>
+        let isLoggedIn = false;
+        let currentItemForClaim = null;
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const authCheck = await API.auth.check();
+                const loginBtn = document.getElementById('loginBtn');
+                const logoutBtn = document.getElementById('logoutBtn');
+                
+                isLoggedIn = authCheck.loggedIn;
+                
+                if (authCheck.loggedIn) {
+                    if (loginBtn) loginBtn.style.display = 'none';
+                    if (logoutBtn) logoutBtn.style.display = 'inline-block';
+                }
+            } catch (e) {}
+            
+            try {
+                const stats = await API.items.getAll();
+                if (stats.success) {
+                    document.getElementById('totalItems').textContent = stats.total || 0;
+                    document.getElementById('lostItems').textContent = stats.lost || 0;
+                    document.getElementById('foundItems').textContent = stats.found || 0;
+                    document.getElementById('recoveredItems').textContent = stats.recovered || 0;
+                }
+            } catch (e) {
+                console.error('Stats error:', e);
+            }
+            
+            await loadRecentItems();
+            
+            document.getElementById('logoutBtn')?.addEventListener('click', async () => {
+                await API.auth.logout();
+                window.location.href = 'index.html';
+            });
+            
+            document.getElementById('claimForm').addEventListener('submit', submitClaim);
+        });
+        
+        async function loadRecentItems() {
+            const container = document.getElementById('recentItems');
+            
+            try {
+                const response = await API.items.getAll({ limit: 6 });
+                
+                if (response.success && response.data && response.data.length > 0) {
+                    container.innerHTML = '';
+                    response.data.forEach(item => {
+                        const card = document.createElement('div');
+                        card.className = 'card item-card';
+                        
+                        const imageHtml = item.image 
+                            ? `<img src="/DIU-Lost-Find/uploads/items/${item.image}" alt="${item.title}" class="item-image" onerror="this.parentElement.innerHTML='<div class=\'image-placeholder\'><i class=\'fas fa-image\' style=\'font-size: 3rem; color: var(--text-light);\'></i></div>';">`
+                            : `<div class="image-placeholder"><i class="fas fa-image" style="font-size: 3rem; color: var(--text-light);"></i></div>`;
+                        
+                        card.innerHTML = `
+                            <span class="badge badge-${item.type === 'lost' ? 'danger' : 'success'} item-badge">
+                                ${item.type ? item.type.toUpperCase() : 'ITEM'}
+                            </span>
+                            ${imageHtml}
+                            <h3 style="margin-bottom: 0.5rem;">${item.title || 'Untitled'}</h3>
+                            <p style="color: var(--text-light); margin-bottom: 0.5rem;">${(item.description || '').substring(0, 80)}...</p>
+                            <div class="item-meta">
+                                <span><i class="fas fa-map-marker-alt"></i> ${item.location || 'Unknown'}</span>
+                                <span><i class="fas fa-calendar"></i> ${formatDate(item.date)}</span>
+                            </div>
+                            <p style="margin-top: 0.5rem; font-size: 0.875rem;">
+                                <i class="fas fa-user"></i> ${item.user_name || 'Anonymous'}
+                            </p>
+                            <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                                <button class="btn btn-primary" style="flex: 1;" onclick='viewItemDetails(${JSON.stringify(item).replace(/'/g, "&apos;")})'>
+                                    <i class="fas fa-eye"></i> View
+                                </button>
+                                <button class="btn btn-success" style="flex: 1;" onclick='handleClaimClick(${item.id})'>
+                                    <i class="fas fa-hand-paper"></i> Claim
+                                </button>
+                            </div>
+                        `;
+                        container.appendChild(card);
+                    });
+                } else {
+                    container.innerHTML = '<p class="card" style="text-align: center; grid-column: 1/-1;">No approved items yet.</p>';
+                }
+            } catch (e) {
+                console.error('Items error:', e);
+                container.innerHTML = '<p class="card" style="text-align: center; grid-column: 1/-1;">Loading items...</p>';
+            }
+        }
+        
+        function handleClaimClick(itemId) {
+            if (!isLoggedIn) {
+                Toast.warning('Please login to claim this item');
+                window.location.href = 'login.html';
+                return;
+            }
+            openClaimModal(itemId);
+        }
+        
+        function viewItemDetails(item) {
+            currentItemForClaim = item;
+            document.getElementById('modalItemTitle').textContent = item.title;
+            
+            const imageHtml = item.image 
+                ? `<div style="text-align: center; margin: 1rem 0;"><img src="/DIU-Lost-Find/uploads/items/${item.image}" alt="${item.title}" class="detail-image" onerror="this.onerror=null; this.parentElement.innerHTML='<p style=\'color: var(--text-light);\'><i class=\'fas fa-image\'></i> Image not available</p>';"></div>`
+                : '';
+            
+            document.getElementById('modalItemContent').innerHTML = `
+                <div style="margin-bottom: 1rem;">
+                    <span class="badge badge-${item.type === 'lost' ? 'danger' : 'success'}">${item.type ? item.type.toUpperCase() : 'ITEM'}</span>
+                    <span class="badge badge-success" style="margin-left: 0.5rem;">${item.status || 'approved'}</span>
+                </div>
+                ${imageHtml}
+                <p><strong><i class="fas fa-align-left"></i> Description:</strong></p>
+                <p style="background: var(--light-gray); padding: 1rem; border-radius: 8px; margin: 0.5rem 0 1rem 0;">${item.description || 'No description provided.'}</p>
+                <p><strong><i class="fas fa-tag"></i> Category:</strong> ${item.category_name || 'N/A'}</p>
+                <p><strong><i class="fas fa-map-marker-alt"></i> Location:</strong> ${item.location || 'Unknown'}</p>
+                <p><strong><i class="fas fa-calendar"></i> Date:</strong> ${formatDate(item.date)}</p>
+                <p><strong><i class="fas fa-user"></i> Posted by:</strong> ${item.user_name || 'Anonymous'} (${item.user_email || 'N/A'})</p>
+                <p><strong><i class="fas fa-clock"></i> Posted:</strong> ${timeAgo(item.created_at)}</p>
+            `;
+            
+            document.getElementById('modalClaimBtn').onclick = () => {
+                closeItemDetailModal();
+                handleClaimClick(item.id);
+            };
+            
+            document.getElementById('itemDetailModal').classList.add('active');
+        }
+        
+        function closeItemDetailModal() {
+            document.getElementById('itemDetailModal').classList.remove('active');
+        }
+        
+        function openClaimModal(itemId) {
+            document.getElementById('claimItemId').value = itemId;
+            document.getElementById('claimModal').classList.add('active');
+        }
+        
+        function closeClaimModal() {
+            document.getElementById('claimModal').classList.remove('active');
+            document.getElementById('claimForm').reset();
+        }
+        
+        async function submitClaim(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            formData.append('item_id', document.getElementById('claimItemId').value);
+            formData.append('description', document.getElementById('claimDescription').value);
+            formData.append('contact_info', document.getElementById('contactInfo').value);
+            
+            const proofImage = document.getElementById('proofImage').files[0];
+            if (proofImage) {
+                formData.append('proof_image', proofImage);
+            }
+            
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting...';
+            
+            try {
+                const response = await API.claims.create(formData);
+                
+                if (response.success) {
+                    Toast.success(response.message);
+                    closeClaimModal();
+                } else {
+                    Toast.error(response.message);
+                }
+            } catch (error) {
+                Toast.error('Failed to submit claim');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Claim';
+            }
+        }
+    </script>
+</body>
+</html>

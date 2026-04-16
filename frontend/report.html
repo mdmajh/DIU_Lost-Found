@@ -1,0 +1,230 @@
+<!-- frontend/report.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report Item - DIU Lost & Found</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <header class="header">
+        <nav class="navbar">
+            <a href="index.html" class="logo">
+                <i class="fas fa-search"></i> DIU Lost & Found
+            </a>
+            <div class="nav-links" id="navLinks">
+                <a href="index.html" class="nav-link">Home</a>
+                <a href="browse.html" class="nav-link">Browse Items</a>
+                <a href="report.html" class="nav-link">Report Item</a>
+                <a href="dashboard.html" class="nav-link">Dashboard</a>
+                <a href="login.html" class="btn btn-primary" id="loginBtn">Login</a>
+                <button id="logoutBtn" class="btn btn-primary" style="display: none;">Logout</button>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div style="max-width: 800px; margin: 2rem auto;">
+            <div class="card">
+                <h2 style="margin-bottom: 2rem;">Report an Item</h2>
+                
+                <form id="reportForm" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label>Item Type</label>
+                        <div style="display: flex; gap: 1rem;">
+                            <label style="display: flex; align-items: center;">
+                                <input type="radio" name="type" value="lost" checked> Lost Item
+                            </label>
+                            <label style="display: flex; align-items: center;">
+                                <input type="radio" name="type" value="found"> Found Item
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Title</label>
+                        <input type="text" class="form-control" id="title" required placeholder="e.g., Lost MacBook Pro">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Category</label>
+                        <select class="form-control" id="category" required>
+                            <option value="">Select Category</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Description</label>
+                        <textarea class="form-control" id="description" rows="4" required 
+                                  placeholder="Provide detailed description of the item..."></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Location</label>
+                        <input type="text" class="form-control" id="location" required 
+                               placeholder="e.g., Central Library, 2nd Floor">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" class="form-control" id="date" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Upload Image (Optional)</label>
+                        <input type="file" class="form-control" id="image" accept="image/*" onchange="previewImage(this)">
+                        <div id="imagePreview" style="margin-top: 1rem; display: none;">
+                            <img id="preview" src="" alt="Preview" style="max-width: 100%; max-height: 200px; border-radius: 8px;">
+                        </div>
+                    </div>
+                    
+                    <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+                        <button type="submit" class="btn btn-success">Submit Report</button>
+                        <button type="reset" class="btn btn-primary" onclick="resetForm()">Clear Form</button>
+                    </div>
+                </form>
+                
+                <div style="margin-top: 2rem; padding: 1rem; background: var(--light-blue); border-radius: 8px;">
+                    <p><i class="fas fa-info-circle"></i> <strong>Note:</strong> All reports require admin approval before being visible to others.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="js/api.js"></script>
+    <script src="js/main.js"></script>
+    <script>
+        // Prevent bfcache
+        window.addEventListener('unload', function() {});
+        
+        let isAuthChecked = false;
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (isAuthChecked) return;
+            isAuthChecked = true;
+            
+            // Check auth first
+            try {
+                const response = await API.auth.check();
+                
+                if (!response.loggedIn) {
+                    window.location.replace('login.html');
+                    return;
+                }
+                
+                // Update navigation
+                const loginBtn = document.getElementById('loginBtn');
+                const logoutBtn = document.getElementById('logoutBtn');
+                if (loginBtn) loginBtn.style.display = 'none';
+                if (logoutBtn) logoutBtn.style.display = 'inline-block';
+                
+            } catch (e) {
+                window.location.replace('login.html');
+                return;
+            }
+            
+            await loadCategories();
+            
+            document.getElementById('date').valueAsDate = new Date();
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            const type = urlParams.get('type');
+            if (type) {
+                document.querySelector(`input[name="type"][value="${type}"]`).checked = true;
+            }
+            
+            document.getElementById('reportForm').addEventListener('submit', submitReport);
+            
+            document.getElementById('logoutBtn').addEventListener('click', async () => {
+                await API.auth.logout();
+                window.location.href = 'index.html';
+            });
+        });
+        
+        function previewImage(input) {
+            const preview = document.getElementById('preview');
+            const previewDiv = document.getElementById('imagePreview');
+            
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    preview.src = e.target.result;
+                    previewDiv.style.display = 'block';
+                };
+                reader.readAsDataURL(input.files[0]);
+            } else {
+                previewDiv.style.display = 'none';
+            }
+        }
+        
+        function resetForm() {
+            document.getElementById('reportForm').reset();
+            document.getElementById('imagePreview').style.display = 'none';
+            document.getElementById('date').valueAsDate = new Date();
+        }
+        
+        async function loadCategories() {
+            try {
+                const response = await API.items.getCategories();
+                if (response.success) {
+                    const select = document.getElementById('category');
+                    response.data.forEach(cat => {
+                        const option = document.createElement('option');
+                        option.value = cat.id;
+                        option.textContent = cat.name;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (e) {
+                console.error('Failed to load categories:', e);
+            }
+        }
+        
+        async function submitReport(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            formData.append('type', document.querySelector('input[name="type"]:checked').value);
+            formData.append('title', document.getElementById('title').value);
+            formData.append('category_id', document.getElementById('category').value);
+            formData.append('description', document.getElementById('description').value);
+            formData.append('location', document.getElementById('location').value);
+            formData.append('date', document.getElementById('date').value);
+            
+            const image = document.getElementById('image').files[0];
+            if (image) {
+                formData.append('image', image);
+            }
+            
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting...';
+            
+            try {
+                const response = await API.items.create(formData);
+                
+                if (response.success) {
+                    Toast.success('Item reported successfully! Waiting for admin approval.');
+                    setTimeout(() => {
+                        window.location.href = 'dashboard.html';
+                    }, 1500);
+                } else {
+                    Toast.error(response.message);
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Submit Report';
+                }
+            } catch (error) {
+                Toast.error('Failed to submit report');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Report';
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,406 @@
+<!-- frontend/browse.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Browse Items - DIU Lost & Found</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .item-image {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+        .detail-image {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 8px;
+            margin: 1rem 0;
+        }
+        .image-placeholder {
+            height: 200px;
+            background: var(--light-blue);
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <nav class="navbar">
+            <a href="index.html" class="logo">
+                <i class="fas fa-search"></i> DIU Lost & Found
+            </a>
+            <div class="nav-links" id="navLinks">
+                <a href="index.html" class="nav-link">Home</a>
+                <a href="browse.html" class="nav-link">Browse Items</a>
+                <a href="report.html" class="nav-link">Report Item</a>
+                <a href="dashboard.html" class="nav-link">Dashboard</a>
+                <a href="login.html" class="btn btn-primary" id="loginBtn">Login</a>
+                <button id="logoutBtn" class="btn btn-primary" style="display: none;">Logout</button>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div style="margin: 2rem 0;">
+            <h1>Browse Items</h1>
+            
+            <div class="card" style="margin: 2rem 0;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                    <div class="form-group">
+                        <input type="text" class="form-control" id="searchInput" placeholder="Search items...">
+                    </div>
+                    
+                    <div class="form-group">
+                        <select class="form-control" id="typeFilter">
+                            <option value="">All Types</option>
+                            <option value="lost">Lost Items</option>
+                            <option value="found">Found Items</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <select class="form-control" id="categoryFilter">
+                            <option value="">All Categories</option>
+                        </select>
+                    </div>
+                    
+                    <button class="btn btn-primary" id="applyFilters">Apply Filters</button>
+                </div>
+            </div>
+            
+            <div class="grid" id="itemsGrid"></div>
+            
+            <div style="text-align: center; margin: 2rem 0;">
+                <button class="btn btn-primary" id="loadMoreBtn" style="display: none;">Load More</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Item Details Modal -->
+    <div class="modal" id="itemDetailModal">
+        <div class="modal-content" style="max-width: 600px; max-height: 80vh; overflow-y: auto;">
+            <h2 id="modalItemTitle">Item Details</h2>
+            <div id="modalItemContent"></div>
+            <div style="margin-top: 1.5rem; display: flex; gap: 1rem; justify-content: flex-end;">
+                <button class="btn btn-success" id="modalClaimBtn">Claim This Item</button>
+                <button class="btn btn-primary" onclick="closeItemDetailModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Claim Modal -->
+    <div class="modal" id="claimModal">
+        <div class="modal-content">
+            <h2>Claim This Item</h2>
+            <form id="claimForm" enctype="multipart/form-data">
+                <input type="hidden" id="claimItemId">
+                
+                <div class="form-group">
+                    <label>Why do you believe this item is yours?</label>
+                    <textarea class="form-control" id="claimDescription" rows="4" required></textarea>
+                </div>
+                
+                <div class="form-group">
+                    <label>Upload Proof (Optional)</label>
+                    <input type="file" class="form-control" id="proofImage" accept="image/*">
+                </div>
+                
+                <div class="form-group">
+                    <label>Contact Information</label>
+                    <input type="text" class="form-control" id="contactInfo" placeholder="Phone number or email" required>
+                </div>
+                
+                <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                    <button type="submit" class="btn btn-success">Submit Claim</button>
+                    <button type="button" class="btn btn-primary" onclick="closeClaimModal()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/main.js"></script>
+    <script>
+        // Prevent bfcache
+        window.addEventListener('unload', function() {});
+        
+        let currentPage = 1;
+        let hasMore = true;
+        let currentItemForClaim = null;
+        let isAuthChecked = false;
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (isAuthChecked) return;
+            isAuthChecked = true;
+            
+            // Check auth first
+            try {
+                const response = await API.auth.check();
+                
+                if (!response.loggedIn) {
+                    window.location.replace('login.html');
+                    return;
+                }
+                
+                // Update navigation
+                const loginBtn = document.getElementById('loginBtn');
+                const logoutBtn = document.getElementById('logoutBtn');
+                if (loginBtn) loginBtn.style.display = 'none';
+                if (logoutBtn) logoutBtn.style.display = 'inline-block';
+                
+            } catch (e) {
+                window.location.replace('login.html');
+                return;
+            }
+            
+            await loadCategories();
+            await loadItems();
+            
+            document.getElementById('applyFilters').addEventListener('click', () => {
+                currentPage = 1;
+                loadItems();
+            });
+            
+            document.getElementById('loadMoreBtn').addEventListener('click', loadMore);
+            
+            document.getElementById('logoutBtn').addEventListener('click', async () => {
+                await API.auth.logout();
+                window.location.href = 'index.html';
+            });
+            
+            document.getElementById('claimForm').addEventListener('submit', submitClaim);
+        });
+        
+        async function loadCategories() {
+            try {
+                const response = await API.items.getCategories();
+                if (response.success) {
+                    const select = document.getElementById('categoryFilter');
+                    response.data.forEach(cat => {
+                        const option = document.createElement('option');
+                        option.value = cat.id;
+                        option.textContent = cat.name;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (e) {}
+        }
+        
+        async function loadItems() {
+            const search = document.getElementById('searchInput').value;
+            const type = document.getElementById('typeFilter').value;
+            const category = document.getElementById('categoryFilter').value;
+            
+            showSkeleton(document.getElementById('itemsGrid'), 6);
+            
+            try {
+                const response = await API.items.getAll({ search, type, category, limit: 12, offset: 0 });
+                
+                if (response.success) {
+                    displayItems(response.data);
+                    hasMore = response.data.length === 12;
+                    document.getElementById('loadMoreBtn').style.display = hasMore ? 'inline-block' : 'none';
+                }
+            } catch (e) {}
+        }
+        
+        function displayItems(items) {
+            const grid = document.getElementById('itemsGrid');
+            grid.innerHTML = '';
+            
+            if (!items || items.length === 0) {
+                grid.innerHTML = '<p class="card" style="text-align: center; grid-column: 1/-1;">No items found.</p>';
+                return;
+            }
+            
+            items.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'card item-card';
+                
+                const imageHtml = item.image 
+                    ? `<img src="/DIU-Lost-Find/uploads/items/${item.image}" alt="${item.title}" class="item-image" onerror="this.parentElement.innerHTML='<div class=\'image-placeholder\'><i class=\'fas fa-image\' style=\'font-size: 3rem; color: var(--text-light);\'></i></div>';">`
+                    : `<div class="image-placeholder"><i class="fas fa-image" style="font-size: 3rem; color: var(--text-light);"></i></div>`;
+                
+                card.innerHTML = `
+                    <span class="badge badge-${item.type === 'lost' ? 'danger' : 'success'} item-badge">
+                        ${item.type.toUpperCase()}
+                    </span>
+                    ${imageHtml}
+                    <h3>${item.title}</h3>
+                    <p>${(item.description || '').substring(0, 100)}...</p>
+                    <div class="item-meta">
+                        <span><i class="fas fa-folder"></i> ${item.category_name}</span>
+                        <span><i class="fas fa-map-marker-alt"></i> ${item.location}</span>
+                        <span><i class="fas fa-calendar"></i> ${formatDate(item.date)}</span>
+                    </div>
+                    <p style="margin-top: 0.5rem; color: var(--text-light);">
+                        <i class="fas fa-user"></i> Posted by: ${item.user_name}
+                    </p>
+                    <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                        <button class="btn btn-primary" style="flex: 1;" onclick='viewItemDetails(${JSON.stringify(item).replace(/'/g, "&apos;")})'>
+                            <i class="fas fa-eye"></i> View
+                        </button>
+                        <button class="btn btn-success" style="flex: 1;" onclick='openClaimModalFromView(${item.id})'>
+                            <i class="fas fa-hand-paper"></i> Claim
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+        
+        async function loadMore() {
+            currentPage++;
+            const search = document.getElementById('searchInput').value;
+            const type = document.getElementById('typeFilter').value;
+            const category = document.getElementById('categoryFilter').value;
+            
+            try {
+                const response = await API.items.getAll({ search, type, category, limit: 12, offset: (currentPage - 1) * 12 });
+                
+                if (response.success && response.data.length > 0) {
+                    appendItems(response.data);
+                    hasMore = response.data.length === 12;
+                    document.getElementById('loadMoreBtn').style.display = hasMore ? 'inline-block' : 'none';
+                } else {
+                    hasMore = false;
+                    document.getElementById('loadMoreBtn').style.display = 'none';
+                }
+            } catch (e) {}
+        }
+        
+        function appendItems(items) {
+            const grid = document.getElementById('itemsGrid');
+            
+            items.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'card item-card';
+                
+                const imageHtml = item.image 
+                    ? `<img src="/DIU-Lost-Find/uploads/items/${item.image}" alt="${item.title}" class="item-image" onerror="this.parentElement.innerHTML='<div class=\'image-placeholder\'><i class=\'fas fa-image\' style=\'font-size: 3rem; color: var(--text-light);\'></i></div>';">`
+                    : `<div class="image-placeholder"><i class="fas fa-image" style="font-size: 3rem; color: var(--text-light);"></i></div>`;
+                
+                card.innerHTML = `
+                    <span class="badge badge-${item.type === 'lost' ? 'danger' : 'success'} item-badge">
+                        ${item.type.toUpperCase()}
+                    </span>
+                    ${imageHtml}
+                    <h3>${item.title}</h3>
+                    <p>${(item.description || '').substring(0, 100)}...</p>
+                    <div class="item-meta">
+                        <span><i class="fas fa-folder"></i> ${item.category_name}</span>
+                        <span><i class="fas fa-map-marker-alt"></i> ${item.location}</span>
+                        <span><i class="fas fa-calendar"></i> ${formatDate(item.date)}</span>
+                    </div>
+                    <p style="margin-top: 0.5rem; color: var(--text-light);">
+                        <i class="fas fa-user"></i> Posted by: ${item.user_name}
+                    </p>
+                    <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                        <button class="btn btn-primary" style="flex: 1;" onclick='viewItemDetails(${JSON.stringify(item).replace(/'/g, "&apos;")})'>
+                            <i class="fas fa-eye"></i> View
+                        </button>
+                        <button class="btn btn-success" style="flex: 1;" onclick='openClaimModalFromView(${item.id})'>
+                            <i class="fas fa-hand-paper"></i> Claim
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+        
+        function viewItemDetails(item) {
+            currentItemForClaim = item;
+            document.getElementById('modalItemTitle').textContent = item.title;
+            
+            const imageHtml = item.image 
+                ? `<div style="text-align: center; margin: 1rem 0;"><img src="/DIU-Lost-Find/uploads/items/${item.image}" alt="${item.title}" class="detail-image" onerror="this.onerror=null; this.parentElement.innerHTML='<p style=\'color: var(--text-light);\'><i class=\'fas fa-image\'></i> Image not available</p>';"></div>`
+                : '';
+            
+            document.getElementById('modalItemContent').innerHTML = `
+                <div style="margin-bottom: 1rem;">
+                    <span class="badge badge-${item.type === 'lost' ? 'danger' : 'success'}">${item.type ? item.type.toUpperCase() : 'ITEM'}</span>
+                    <span class="badge badge-success" style="margin-left: 0.5rem;">${item.status || 'approved'}</span>
+                </div>
+                ${imageHtml}
+                <p><strong><i class="fas fa-align-left"></i> Description:</strong></p>
+                <p style="background: var(--light-gray); padding: 1rem; border-radius: 8px; margin: 0.5rem 0 1rem 0;">${item.description || 'No description provided.'}</p>
+                <p><strong><i class="fas fa-tag"></i> Category:</strong> ${item.category_name || 'N/A'}</p>
+                <p><strong><i class="fas fa-map-marker-alt"></i> Location:</strong> ${item.location || 'Unknown'}</p>
+                <p><strong><i class="fas fa-calendar"></i> Date:</strong> ${formatDate(item.date)}</p>
+                <p><strong><i class="fas fa-user"></i> Posted by:</strong> ${item.user_name || 'Anonymous'} (${item.user_email || 'N/A'})</p>
+                <p><strong><i class="fas fa-phone"></i> Contact:</strong> ${item.user_phone || 'N/A'}</p>
+                <p><strong><i class="fas fa-clock"></i> Posted:</strong> ${timeAgo(item.created_at)}</p>
+            `;
+            
+            document.getElementById('modalClaimBtn').onclick = () => {
+                closeItemDetailModal();
+                openClaimModal(item.id);
+            };
+            
+            document.getElementById('itemDetailModal').classList.add('active');
+        }
+        
+        function closeItemDetailModal() {
+            document.getElementById('itemDetailModal').classList.remove('active');
+        }
+        
+        function openClaimModalFromView(itemId) {
+            openClaimModal(itemId);
+        }
+        
+        function openClaimModal(itemId) {
+            document.getElementById('claimItemId').value = itemId;
+            document.getElementById('claimModal').classList.add('active');
+        }
+        
+        function closeClaimModal() {
+            document.getElementById('claimModal').classList.remove('active');
+            document.getElementById('claimForm').reset();
+        }
+        
+        async function submitClaim(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            formData.append('item_id', document.getElementById('claimItemId').value);
+            formData.append('description', document.getElementById('claimDescription').value);
+            formData.append('contact_info', document.getElementById('contactInfo').value);
+            
+            const proofImage = document.getElementById('proofImage').files[0];
+            if (proofImage) formData.append('proof_image', proofImage);
+            
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting...';
+            
+            try {
+                const response = await API.claims.create(formData);
+                if (response.success) {
+                    Toast.success(response.message);
+                    closeClaimModal();
+                } else {
+                    Toast.error(response.message);
+                }
+            } catch (error) {
+                Toast.error('Failed to submit claim');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Claim';
+            }
+        }
+    </script>
+</body>
+</html>
