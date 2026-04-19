@@ -4,6 +4,10 @@ session_start();
 require_once '../config/db.php';
 header('Content-Type: application/json');
 
+// Enable error reporting for debugging
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
+
 $database = new Database();
 $db = $database->getConnection();
 
@@ -37,9 +41,6 @@ switch($action) {
             $uploadResult = uploadImage($_FILES['image'], 'items');
             if ($uploadResult['success']) {
                 $image = $uploadResult['filename'];
-            } else {
-                echo json_encode(['success' => false, 'message' => $uploadResult['message']]);
-                break;
             }
         }
         
@@ -57,16 +58,6 @@ switch($action) {
         $stmt->bindParam(':image', $image);
         
         if ($stmt->execute()) {
-            $logQuery = "INSERT INTO activity_log (user_id, action, table_name, record_id, new_value) 
-                         VALUES (:user_id, 'CREATE', 'items', :item_id, :title)";
-            $logStmt = $db->prepare($logQuery);
-            $item_id = $db->lastInsertId();
-            $logStmt->execute([
-                ':user_id' => $user_id,
-                ':item_id' => $item_id,
-                ':title' => $title
-            ]);
-            
             echo json_encode(['success' => true, 'message' => 'Item reported successfully']);
         } else {
             echo json_encode(['success' => false, 'message' => 'Failed to report item']);
@@ -139,28 +130,6 @@ switch($action) {
         ]);
         break;
         
-    case 'get':
-        $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
-        
-        $query = "SELECT i.*, c.name as category_name, u.name as user_name, u.email as user_email, u.phone as user_phone 
-                  FROM items i 
-                  JOIN item_categories c ON i.category_id = c.id 
-                  JOIN users u ON i.user_id = u.id 
-                  WHERE i.id = :id AND i.status = 'approved'";
-        
-        $stmt = $db->prepare($query);
-        $stmt->bindParam(':id', $id);
-        $stmt->execute();
-        
-        $item = $stmt->fetch(PDO::FETCH_ASSOC);
-        
-        if ($item) {
-            echo json_encode(['success' => true, 'data' => $item]);
-        } else {
-            echo json_encode(['success' => false, 'message' => 'Item not found or already recovered']);
-        }
-        break;
-        
     case 'my_items':
         if (!isLoggedIn()) {
             echo json_encode(['success' => false, 'message' => 'Please login first']);
@@ -185,7 +154,114 @@ switch($action) {
         echo json_encode(['success' => true, 'data' => $items]);
         break;
         
+    case 'update':
+        if (!isLoggedIn()) {
+            echo json_encode(['success' => false, 'message' => 'Please login first']);
+            break;
+        }
+        
+        $item_id = (int)$_POST['item_id'];
+        $user_id = $_SESSION['user_id'];
+        $is_admin = isAdmin();
+        
+        $title = sanitizeInput($_POST['title']);
+        $description = sanitizeInput($_POST['description']);
+        $category_id = (int)$_POST['category_id'];
+        $location = sanitizeInput($_POST['location']);
+        $date = $_POST['date'];
+        
+        if ($is_admin) {
+            $query = "UPDATE items SET title = :title, description = :description, 
+                      category_id = :category_id, location = :location, date = :date 
+                      WHERE id = :item_id";
+            $stmt = $db->prepare($query);
+            $stmt->bindParam(':item_id', $item_id);
+        } else {
+            // Check if user owns the item
+            $checkQuery = "SELECT id FROM items WHERE id = :item_id AND user_id = :user_id";
+            $checkStmt = $db->prepare($checkQuery);
+            $checkStmt->bindParam(':item_id', $item_id);
+            $checkStmt->bindParam(':user_id', $user_id);
+            $checkStmt->execute();
+            
+            if (!$checkStmt->fetch()) {
+                echo json_encode(['success' => false, 'message' => 'Item not found or access denied']);
+                break;
+            }
+            
+            $query = "UPDATE items SET title = :title, description = :description, 
+                      category_id = :category_id, location = :location, date = :date, 
+                      status = 'pending', admin_notes = NULL 
+                      WHERE id = :item_id";
+            $stmt = $db->prepare($query);
+            $stmt->bindParam(':item_id', $item_id);
+        }
+        
+        $stmt->bindParam(':title', $title);
+        $stmt->bindParam(':description', $description);
+        $stmt->bindParam(':category_id', $category_id);
+        $stmt->bindParam(':location', $location);
+        $stmt->bindParam(':date', $date);
+        
+        if ($stmt->execute()) {
+            if (!$is_admin) {
+                echo json_encode(['success' => true, 'message' => 'Item updated and sent for re-approval']);
+            } else {
+                echo json_encode(['success' => true, 'message' => 'Item updated successfully']);
+            }
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Failed to update item']);
+        }
+        break;
+        
+    case 'delete':
+        if (!isLoggedIn()) {
+            echo json_encode(['success' => false, 'message' => 'Please login first']);
+            break;
+        }
+        
+        $item_id = (int)$_POST['item_id'];
+        $user_id = $_SESSION['user_id'];
+        $is_admin = isAdmin();
+        
+        try {
+            // Start transaction
+            $db->beginTransaction();
+            
+            // First delete related claims and OTP records
+            $deleteClaimsQuery = "DELETE FROM claims WHERE item_id = :item_id";
+            $deleteClaimsStmt = $db->prepare($deleteClaimsQuery);
+            $deleteClaimsStmt->bindParam(':item_id', $item_id);
+            $deleteClaimsStmt->execute();
+            
+            // Then delete the item
+            if ($is_admin) {
+                $query = "DELETE FROM items WHERE id = :item_id";
+                $stmt = $db->prepare($query);
+                $stmt->bindParam(':item_id', $item_id);
+            } else {
+                $query = "DELETE FROM items WHERE id = :item_id AND user_id = :user_id";
+                $stmt = $db->prepare($query);
+                $stmt->bindParam(':item_id', $item_id);
+                $stmt->bindParam(':user_id', $user_id);
+            }
+            
+            $stmt->execute();
+            
+            if ($stmt->rowCount() > 0) {
+                $db->commit();
+                echo json_encode(['success' => true, 'message' => 'Item deleted successfully']);
+            } else {
+                $db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Item not found or access denied']);
+            }
+        } catch (Exception $e) {
+            $db->rollBack();
+            echo json_encode(['success' => false, 'message' => 'Error: ' . $e->getMessage()]);
+        }
+        break;
+        
     default:
-        echo json_encode(['success' => false, 'message' => 'Invalid action']);
+        echo json_encode(['success' => false, 'message' => 'Invalid action: ' . $action]);
 }
 ?>

@@ -9,6 +9,8 @@ const defaultOptions = {
 
 async function apiRequest(endpoint, method = 'GET', data = null, isFormData = false) {
     const url = `${API_BASE_URL}/${endpoint}`;
+    console.log('API Request:', method, url);
+    
     const options = { ...defaultOptions, method };
     
     if (data) {
@@ -23,6 +25,7 @@ async function apiRequest(endpoint, method = 'GET', data = null, isFormData = fa
     try {
         const response = await fetch(url, options);
         const text = await response.text();
+        console.log('API Response:', text.substring(0, 200));
         try {
             return JSON.parse(text);
         } catch (e) {
@@ -69,7 +72,17 @@ const API = {
             return apiRequest('items.php', 'POST', formData, true);
         },
         getMyItems: () => apiRequest('items.php?action=my_items', 'GET'),
-        getCategories: () => apiRequest('items.php?action=categories', 'GET')
+        getCategories: () => apiRequest('items.php?action=categories', 'GET'),
+        update: (formData) => {
+            formData.append('action', 'update');
+            return apiRequest('items.php', 'POST', formData, true);
+        },
+        delete: (itemId) => {
+            const formData = new FormData();
+            formData.append('action', 'delete');
+            formData.append('item_id', itemId);
+            return apiRequest('items.php', 'POST', formData, true);
+        }
     },
     
     claims: {
@@ -85,32 +98,33 @@ const API = {
         getPendingItems: () => apiRequest('admin.php?action=pending_items', 'GET'),
         getPendingClaims: () => apiRequest('admin.php?action=pending_claims', 'GET'),
         getStats: () => apiRequest('admin.php?action=stats', 'GET'),
+        getActivityLogs: (limit = 50) => apiRequest(`admin.php?action=activity_log&limit=${limit}`, 'GET'),
         approveItem: (itemId, notes) => {
             const formData = new FormData();
             formData.append('action', 'approve_item');
             formData.append('item_id', itemId);
-            formData.append('notes', notes);
+            formData.append('notes', notes || '');
             return apiRequest('admin.php', 'POST', formData, true);
         },
         rejectItem: (itemId, notes) => {
             const formData = new FormData();
             formData.append('action', 'reject_item');
             formData.append('item_id', itemId);
-            formData.append('notes', notes);
+            formData.append('notes', notes || '');
             return apiRequest('admin.php', 'POST', formData, true);
         },
         approveClaim: (claimId, notes) => {
             const formData = new FormData();
             formData.append('action', 'approve_claim');
             formData.append('claim_id', claimId);
-            formData.append('notes', notes);
+            formData.append('notes', notes || '');
             return apiRequest('admin.php', 'POST', formData, true);
         },
         rejectClaim: (claimId, notes) => {
             const formData = new FormData();
             formData.append('action', 'reject_claim');
             formData.append('claim_id', claimId);
-            formData.append('notes', notes);
+            formData.append('notes', notes || '');
             return apiRequest('admin.php', 'POST', formData, true);
         }
     },
@@ -122,8 +136,17 @@ const API = {
             formData.append('claim_id', claimId);
             formData.append('otp_code', otpCode);
             return apiRequest('otp.php', 'POST', formData, true);
+        },
+        resend: (claimId) => {
+            const formData = new FormData();
+            formData.append('action', 'resend');
+            formData.append('claim_id', claimId);
+            return apiRequest('otp.php', 'POST', formData, true);
         }
     }
 };
 
+// Make API available globally
 window.API = API;
+
+console.log('API loaded successfully');

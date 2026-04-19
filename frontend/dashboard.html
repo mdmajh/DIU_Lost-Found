@@ -83,20 +83,60 @@
         </div>
     </main>
 
+    <!-- OTP Modal -->
     <div class="modal" id="otpModal">
         <div class="modal-content">
             <h2>Verify OTP</h2>
             <p>Enter the 6-digit OTP provided by the claimant:</p>
-            
             <div id="otp-input-container" style="display: flex; gap: 0.5rem; justify-content: center; margin: 1.5rem 0;"></div>
             <p id="otp-timer" style="text-align: center; margin: 1rem 0;"></p>
-            
             <input type="hidden" id="verifyClaimId">
-            
             <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
                 <button class="btn btn-success" id="verify-otp-btn">Verify OTP</button>
                 <button class="btn btn-primary" onclick="closeOTPModal()">Cancel</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Edit Item Modal -->
+    <div class="modal" id="editItemModal">
+        <div class="modal-content" style="max-width: 600px;">
+            <h2>Edit Item</h2>
+            <form id="editItemForm">
+                <input type="hidden" id="editItemId">
+                
+                <div class="form-group">
+                    <label>Title</label>
+                    <input type="text" class="form-control" id="editTitle" required>
+                </div>
+                
+                <div class="form-group">
+                    <label>Category</label>
+                    <select class="form-control" id="editCategory" required>
+                        <option value="">Select Category</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea class="form-control" id="editDescription" rows="4" required></textarea>
+                </div>
+                
+                <div class="form-group">
+                    <label>Location</label>
+                    <input type="text" class="form-control" id="editLocation" required>
+                </div>
+                
+                <div class="form-group">
+                    <label>Date</label>
+                    <input type="date" class="form-control" id="editDate" required>
+                </div>
+                
+                <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                    <button type="submit" class="btn btn-success">Save Changes</button>
+                    <button type="button" class="btn btn-primary" onclick="closeEditModal()">Cancel</button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -115,17 +155,25 @@
             border-color: var(--primary-green);
             box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.1);
         }
+        .btn-danger {
+            background: #D32F2F;
+            color: white;
+        }
+        .btn-danger:hover {
+            background: #B71C1C;
+            transform: scale(1.05);
+        }
     </style>
 
     <script src="js/api.js"></script>
     <script src="js/main.js"></script>
     <script src="js/otp.js"></script>
     <script>
-        // Prevent bfcache
         window.addEventListener('unload', function() {});
         
         let currentUser = null;
         let isAuthChecked = false;
+        let categoriesList = [];
         
         document.addEventListener('DOMContentLoaded', async () => {
             if (isAuthChecked) return;
@@ -140,19 +188,19 @@
                 }
                 currentUser = response.user;
                 
-                // Update navigation
                 const loginBtn = document.getElementById('loginBtn');
                 const logoutBtn = document.getElementById('logoutBtn');
                 if (loginBtn) loginBtn.style.display = 'none';
                 if (logoutBtn) logoutBtn.style.display = 'inline-block';
                 
-                // Set user name in greeting
                 document.getElementById('userName').textContent = currentUser.name || 'User';
                 
             } catch (e) {
                 window.location.replace('login.html');
                 return;
             }
+            
+            await loadCategoriesForEdit();
             
             document.querySelectorAll('.tab').forEach(tab => {
                 tab.addEventListener('click', () => switchTab(tab.dataset.tab));
@@ -166,14 +214,24 @@
                 await API.auth.logout();
                 window.location.href = 'index.html';
             });
+            
+            document.getElementById('editItemForm').addEventListener('submit', submitEdit);
         });
         
         function switchTab(tabId) {
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
-            
             document.querySelector(`[data-tab="${tabId}"]`).classList.add('active');
             document.getElementById(tabId).style.display = 'block';
+        }
+        
+        async function loadCategoriesForEdit() {
+            try {
+                const response = await API.items.getCategories();
+                if (response.success) {
+                    categoriesList = response.data;
+                }
+            } catch (e) {}
         }
         
         async function loadMyItems() {
@@ -189,6 +247,9 @@
                     response.data.forEach(item => {
                         const card = document.createElement('div');
                         card.className = 'card';
+                        
+                        const canEdit = item.status === 'pending' || item.status === 'approved';
+                        
                         card.innerHTML = `
                             <div style="display: flex; justify-content: space-between; align-items: start;">
                                 <h3>${item.title}</h3>
@@ -201,6 +262,18 @@
                             </div>
                             <p style="margin-top: 0.5rem;"><strong>Claims:</strong> ${item.claim_count || 0}</p>
                             ${item.admin_notes ? `<p style="color: var(--text-light);"><strong>Admin Notes:</strong> ${item.admin_notes}</p>` : ''}
+                            ${canEdit ? `
+                            <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                                <button class="btn btn-primary" style="flex: 1;" onclick='openEditModal(${JSON.stringify(item).replace(/'/g, "&apos;")})'>
+                                    <i class="fas fa-edit"></i> Edit
+                                </button>
+                                <button class="btn btn-danger" style="flex: 1;" onclick='deleteUserItem(${item.id}, "${item.title.replace(/"/g, '\\"')}")'>
+                                    <i class="fas fa-trash"></i> Delete
+                                </button>
+                            </div>
+                            ` : ''}
+                            ${item.status === 'rejected' ? '<p style="color: #D32F2F; margin-top: 0.5rem;"><i class="fas fa-info-circle"></i> This item was rejected. You can delete it.</p>' : ''}
+                            ${item.status === 'closed' ? '<p style="color: var(--primary-green); margin-top: 0.5rem;"><i class="fas fa-check-circle"></i> This item has been recovered.</p>' : ''}
                         `;
                         grid.appendChild(card);
                     });
@@ -261,6 +334,8 @@
                             <p><strong>Submitted:</strong> ${formatDate(claim.created_at)}</p>
                             ${claim.admin_notes ? `<p><strong>Admin Notes:</strong> ${claim.admin_notes}</p>` : ''}
                             ${otpSection}
+                            ${claim.status === 'rejected' ? '<p style="color: #D32F2F; margin-top: 0.5rem;"><i class="fas fa-info-circle"></i> This claim was rejected.</p>' : ''}
+                            ${claim.status === 'completed' ? '<p style="color: var(--primary-green); margin-top: 0.5rem;"><i class="fas fa-check-circle"></i> Item successfully recovered!</p>' : ''}
                         `;
                         container.appendChild(card);
                     });
@@ -314,6 +389,7 @@
                             ${claim.proof_image ? `<p><a href="../uploads/claims/${claim.proof_image}" target="_blank">View Proof Image</a></p>` : ''}
                             <p><strong>Submitted:</strong> ${formatDate(claim.created_at)}</p>
                             ${otpVerification}
+                            ${claim.status === 'rejected' ? '<p style="color: #D32F2F; margin-top: 0.5rem;"><i class="fas fa-info-circle"></i> This claim was rejected.</p>' : ''}
                         `;
                         container.appendChild(card);
                     });
@@ -345,6 +421,84 @@
         
         function closeOTPModal() {
             document.getElementById('otpModal').classList.remove('active');
+        }
+        
+        function openEditModal(item) {
+            document.getElementById('editItemId').value = item.id;
+            document.getElementById('editTitle').value = item.title;
+            document.getElementById('editDescription').value = item.description;
+            document.getElementById('editLocation').value = item.location;
+            document.getElementById('editDate').value = item.date;
+            
+            const categorySelect = document.getElementById('editCategory');
+            categorySelect.innerHTML = '<option value="">Select Category</option>';
+            categoriesList.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat.id;
+                option.textContent = cat.name;
+                if (cat.id == item.category_id) option.selected = true;
+                categorySelect.appendChild(option);
+            });
+            
+            document.getElementById('editItemModal').classList.add('active');
+        }
+        
+        function closeEditModal() {
+            document.getElementById('editItemModal').classList.remove('active');
+        }
+        
+        async function deleteUserItem(itemId, itemTitle) {
+    if (!confirm(`Are you sure you want to delete "${itemTitle}"?`)) {
+        return;
+    }
+    
+    try {
+        const response = await API.items.delete(itemId);
+        console.log('Delete response:', response);
+        if (response.success) {
+            Toast.success('Item deleted successfully');
+            loadMyItems();
+        } else {
+            Toast.error(response.message || 'Failed to delete item');
+        }
+    } catch (e) {
+        console.error('Delete error:', e);
+        Toast.error('Error deleting item');
+    }
+}
+        
+        async function submitEdit(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            formData.append('item_id', document.getElementById('editItemId').value);
+            formData.append('title', document.getElementById('editTitle').value);
+            formData.append('category_id', document.getElementById('editCategory').value);
+            formData.append('description', document.getElementById('editDescription').value);
+            formData.append('location', document.getElementById('editLocation').value);
+            formData.append('date', document.getElementById('editDate').value);
+            
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Saving...';
+            
+            try {
+                const response = await API.items.update(formData);
+                console.log('Update response:', response);
+                if (response.success) {
+                    Toast.success(response.message || 'Item updated successfully');
+                    closeEditModal();
+                    loadMyItems();
+                } else {
+                    Toast.error(response.message || 'Failed to update item');
+                }
+            } catch (e) {
+                console.error('Update error:', e);
+                Toast.error('Error updating item');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Save Changes';
+            }
         }
     </script>
 </body>
